@@ -1,0 +1,747 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>3D Interactive Columbarium Map</title>
+  <style>
+    :root {
+      --bg: #0a1220;
+      --bg-soft: #111c30;
+      --panel: rgba(10, 18, 32, 0.86);
+      --panel-border: rgba(255,255,255,0.1);
+      --text: #ecf2ff;
+      --muted: #9fb0cf;
+      --accent: #7cc7ff;
+      --accent-2: #4de0c1;
+      --gold: #d7b46a;
+      --danger: #ff8a8a;
+      --shadow: 0 18px 40px rgba(0,0,0,0.35);
+      font-family: Inter, ui-sans-serif, system-ui, -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    }
+
+    * { box-sizing: border-box; }
+
+    html, body {
+      margin: 0;
+      width: 100%;
+      height: 100%;
+      overflow: hidden;
+      background: radial-gradient(circle at top, #182743 0%, #09111e 58%, #060b14 100%);
+      color: var(--text);
+    }
+
+    #app {
+      position: relative;
+      width: 100%;
+      height: 100%;
+    }
+
+    #scene {
+      position: absolute;
+      inset: 0;
+    }
+
+    .topbar {
+      position: absolute;
+      top: 18px;
+      left: 18px;
+      right: 18px;
+      display: flex;
+      gap: 14px;
+      align-items: center;
+      justify-content: space-between;
+      pointer-events: none;
+      z-index: 5;
+    }
+
+    .brand, .controls, .legend, .info-card, .search-card {
+      pointer-events: auto;
+      backdrop-filter: blur(14px);
+      -webkit-backdrop-filter: blur(14px);
+      background: var(--panel);
+      border: 1px solid var(--panel-border);
+      box-shadow: var(--shadow);
+    }
+
+    .brand {
+      padding: 14px 18px;
+      border-radius: 18px;
+      min-width: 260px;
+    }
+
+    .brand h1 {
+      margin: 0;
+      font-size: 18px;
+      font-weight: 700;
+      letter-spacing: 0.02em;
+    }
+
+    .brand p {
+      margin: 6px 0 0;
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .controls {
+      padding: 10px;
+      border-radius: 18px;
+      display: flex;
+      gap: 10px;
+      align-items: center;
+      flex-wrap: wrap;
+      justify-content: flex-end;
+    }
+
+    .btn {
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      padding: 10px 14px;
+      border-radius: 12px;
+      cursor: pointer;
+      transition: 0.2s ease;
+      font-size: 13px;
+    }
+
+    .btn:hover {
+      background: rgba(255,255,255,0.1);
+      transform: translateY(-1px);
+    }
+
+    .btn.active {
+      background: linear-gradient(135deg, rgba(124,199,255,0.28), rgba(77,224,193,0.18));
+      border-color: rgba(124,199,255,0.45);
+    }
+
+    .sidebar {
+      position: absolute;
+      right: 18px;
+      top: 92px;
+      width: 330px;
+      max-width: calc(100vw - 36px);
+      display: flex;
+      flex-direction: column;
+      gap: 14px;
+      z-index: 5;
+    }
+
+    .info-card, .search-card, .legend {
+      border-radius: 20px;
+      padding: 16px;
+    }
+
+    .card-title {
+      margin: 0 0 8px;
+      font-size: 15px;
+      font-weight: 700;
+    }
+
+    .muted {
+      color: var(--muted);
+      font-size: 13px;
+      line-height: 1.5;
+    }
+
+    .detail-grid {
+      display: grid;
+      grid-template-columns: 90px 1fr;
+      gap: 10px 12px;
+      margin-top: 14px;
+      font-size: 13px;
+    }
+
+    .detail-grid div:nth-child(odd) {
+      color: var(--muted);
+    }
+
+    .status {
+      display: inline-flex;
+      align-items: center;
+      gap: 8px;
+      padding: 8px 11px;
+      border-radius: 999px;
+      font-size: 12px;
+      font-weight: 600;
+      margin-top: 12px;
+    }
+
+    .status .dot {
+      width: 8px;
+      height: 8px;
+      border-radius: 50%;
+      display: inline-block;
+    }
+
+    .status.available {
+      background: rgba(77,224,193,0.12);
+      color: #9ef3df;
+    }
+
+    .status.available .dot { background: var(--accent-2); }
+
+    .status.occupied {
+      background: rgba(215,180,106,0.14);
+      color: #f1d69b;
+    }
+
+    .status.occupied .dot { background: var(--gold); }
+
+    .status.reserved {
+      background: rgba(255,138,138,0.14);
+      color: #ffc1c1;
+    }
+
+    .status.reserved .dot { background: var(--danger); }
+
+    .search-box {
+      display: flex;
+      gap: 10px;
+      margin-top: 10px;
+    }
+
+    .search-box input {
+      flex: 1;
+      padding: 12px 13px;
+      border-radius: 12px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.04);
+      color: var(--text);
+      outline: none;
+      font-size: 13px;
+    }
+
+    .search-box input::placeholder { color: #8fa1c4; }
+
+    .chip-row {
+      display: flex;
+      flex-wrap: wrap;
+      gap: 8px;
+      margin-top: 12px;
+    }
+
+    .chip {
+      font-size: 12px;
+      padding: 8px 10px;
+      border-radius: 999px;
+      border: 1px solid rgba(255,255,255,0.08);
+      background: rgba(255,255,255,0.04);
+      cursor: pointer;
+      color: var(--text);
+    }
+
+    .chip:hover, .chip.active {
+      border-color: rgba(124,199,255,0.45);
+      background: rgba(124,199,255,0.15);
+    }
+
+    .legend-items {
+      margin-top: 10px;
+      display: grid;
+      gap: 10px;
+    }
+
+    .legend-item {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+      font-size: 13px;
+      color: var(--muted);
+    }
+
+    .swatch {
+      width: 14px;
+      height: 14px;
+      border-radius: 4px;
+      border: 1px solid rgba(255,255,255,0.15);
+    }
+
+    .footer-note {
+      position: absolute;
+      left: 18px;
+      bottom: 18px;
+      z-index: 5;
+      padding: 12px 14px;
+      border-radius: 16px;
+      background: rgba(10, 18, 32, 0.72);
+      border: 1px solid rgba(255,255,255,0.08);
+      color: var(--muted);
+      font-size: 12px;
+      max-width: min(420px, calc(100vw - 36px));
+      line-height: 1.5;
+      backdrop-filter: blur(12px);
+      -webkit-backdrop-filter: blur(12px);
+    }
+
+    @media (max-width: 980px) {
+      .topbar {
+        flex-direction: column;
+        align-items: stretch;
+      }
+      .controls {
+        justify-content: flex-start;
+      }
+      .sidebar {
+        left: 18px;
+        right: 18px;
+        top: auto;
+        bottom: 82px;
+        width: auto;
+        max-height: 42vh;
+        overflow: auto;
+      }
+      .footer-note {
+        bottom: 18px;
+        right: 18px;
+        max-width: none;
+      }
+    }
+  </style>
+</head>
+<body>
+  <div id="app">
+    <div id="scene"></div>
+
+    <div class="topbar">
+      <div class="brand">
+        <h1>3D Interactive Columbarium Map</h1>
+        <p>Browse sections, click a niche to view occupancy details, and switch between free navigation and presentation camera views.</p>
+      </div>
+      <div class="controls">
+        <button class="btn active" id="viewIsoBtn">Isometric View</button>
+        <button class="btn" id="viewFrontBtn">Front View</button>
+        <button class="btn" id="resetBtn">Reset</button>
+      </div>
+    </div>
+
+    <div class="sidebar">
+      <div class="search-card">
+        <h2 class="card-title">Find a niche</h2>
+        <div class="muted">Search by niche ID, family name, level, or status.</div>
+        <div class="search-box">
+          <input id="searchInput" type="text" placeholder="Try A-03-04 or Rodriguez" />
+          <button class="btn" id="clearSearchBtn">Clear</button>
+        </div>
+        <div class="chip-row" id="filters">
+          <button class="chip active" data-filter="all">All</button>
+          <button class="chip" data-filter="available">Available</button>
+          <button class="chip" data-filter="occupied">Occupied</button>
+          <button class="chip" data-filter="reserved">Reserved</button>
+        </div>
+      </div>
+
+      <div class="info-card">
+        <h2 class="card-title">Niche details</h2>
+        <div class="muted" id="placeholderText">Select a niche in the 3D map to inspect the memorial record, section, and current availability.</div>
+        <div id="detailContent" style="display:none;">
+          <div style="font-size:20px;font-weight:700; margin-top:2px;" id="detailName"></div>
+          <div class="detail-grid">
+            <div>Niche ID</div><div id="detailId"></div>
+            <div>Section</div><div id="detailSection"></div>
+            <div>Level</div><div id="detailLevel"></div>
+            <div>Column</div><div id="detailColumn"></div>
+            <div>Family</div><div id="detailFamily"></div>
+            <div>Year</div><div id="detailYear"></div>
+          </div>
+          <div id="detailStatus" class="status occupied"><span class="dot"></span><span id="detailStatusText">Occupied</span></div>
+        </div>
+      </div>
+
+      <div class="legend">
+        <h2 class="card-title">Legend</h2>
+        <div class="legend-items">
+          <div class="legend-item"><span class="swatch" style="background:#3cc9a8"></span>Available niche</div>
+          <div class="legend-item"><span class="swatch" style="background:#c79d4b"></span>Occupied niche</div>
+          <div class="legend-item"><span class="swatch" style="background:#c56e74"></span>Reserved niche</div>
+          <div class="legend-item"><span class="swatch" style="background:#8fd8ff"></span>Hovered / search match</div>
+        </div>
+      </div>
+    </div>
+
+    <div class="footer-note">
+      Drag to orbit, right-drag to pan, and scroll to zoom. This demo is structured so you can later connect real niche data from a database or admin panel.
+    </div>
+  </div>
+
+  <script type="module">
+    import * as THREE from 'https://esm.sh/three@0.161.0';
+    import { OrbitControls } from 'https://esm.sh/three@0.161.0/examples/jsm/controls/OrbitControls.js';
+
+    const sceneEl = document.getElementById('scene');
+    const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true });
+    renderer.setPixelRatio(Math.min(window.devicePixelRatio, 2));
+    renderer.setSize(window.innerWidth, window.innerHeight);
+    renderer.shadowMap.enabled = true;
+    renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+    sceneEl.appendChild(renderer.domElement);
+
+    const scene = new THREE.Scene();
+    scene.fog = new THREE.Fog(0x09111e, 16, 42);
+
+    const camera = new THREE.PerspectiveCamera(50, window.innerWidth / window.innerHeight, 0.1, 200);
+    camera.position.set(11, 7.5, 11);
+
+    const controls = new OrbitControls(camera, renderer.domElement);
+    controls.enableDamping = true;
+    controls.target.set(0, 2.5, 0);
+    controls.minDistance = 6;
+    controls.maxDistance = 28;
+    controls.maxPolarAngle = Math.PI / 2.05;
+
+    const ambient = new THREE.HemisphereLight(0xcfe7ff, 0x1d2435, 1.35);
+    scene.add(ambient);
+
+    const dirLight = new THREE.DirectionalLight(0xffffff, 1.4);
+    dirLight.position.set(10, 15, 8);
+    dirLight.castShadow = true;
+    dirLight.shadow.mapSize.set(2048, 2048);
+    dirLight.shadow.camera.near = 1;
+    dirLight.shadow.camera.far = 50;
+    dirLight.shadow.camera.left = -16;
+    dirLight.shadow.camera.right = 16;
+    dirLight.shadow.camera.top = 16;
+    dirLight.shadow.camera.bottom = -16;
+    scene.add(dirLight);
+
+    const fillLight = new THREE.PointLight(0x9fd6ff, 1.1, 40, 2);
+    fillLight.position.set(-8, 6, 5);
+    scene.add(fillLight);
+
+    const floor = new THREE.Mesh(
+      new THREE.CircleGeometry(18, 64),
+      new THREE.MeshStandardMaterial({ color: 0x182338, roughness: 0.94, metalness: 0.05 })
+    );
+    floor.rotation.x = -Math.PI / 2;
+    floor.receiveShadow = true;
+    scene.add(floor);
+
+    const pedestal = new THREE.Mesh(
+      new THREE.CylinderGeometry(5.4, 5.8, 0.55, 40),
+      new THREE.MeshStandardMaterial({ color: 0x24324c, roughness: 0.8, metalness: 0.12 })
+    );
+    pedestal.position.y = 0.28;
+    pedestal.receiveShadow = true;
+    pedestal.castShadow = true;
+    scene.add(pedestal);
+
+    const wallGroup = new THREE.Group();
+    scene.add(wallGroup);
+
+    const frameMat = new THREE.MeshStandardMaterial({ color: 0x465677, roughness: 0.55, metalness: 0.35 });
+    const baseWallMat = new THREE.MeshStandardMaterial({ color: 0x8898b8, roughness: 0.88, metalness: 0.08 });
+    const materialByStatus = {
+      available: new THREE.MeshStandardMaterial({ color: 0x3cc9a8, roughness: 0.58, metalness: 0.15, emissive: 0x0d2a22, emissiveIntensity: 0.16 }),
+      occupied: new THREE.MeshStandardMaterial({ color: 0xc79d4b, roughness: 0.5, metalness: 0.3, emissive: 0x2e2010, emissiveIntensity: 0.14 }),
+      reserved: new THREE.MeshStandardMaterial({ color: 0xc56e74, roughness: 0.56, metalness: 0.14, emissive: 0x2d1418, emissiveIntensity: 0.16 }),
+      highlighted: new THREE.MeshStandardMaterial({ color: 0x8fd8ff, roughness: 0.3, metalness: 0.45, emissive: 0x1d5a78, emissiveIntensity: 0.42 }),
+      selected: new THREE.MeshStandardMaterial({ color: 0xe3f5ff, roughness: 0.22, metalness: 0.55, emissive: 0x5bbfff, emissiveIntensity: 0.5 })
+    };
+
+    const sections = ['A', 'B', 'C', 'D'];
+    const rows = 4;
+    const colsPerSection = 6;
+    const niches = [];
+
+    const familyNames = [
+      'Anderson', 'Rodriguez', 'Nguyen', 'Patel', 'Johnson', 'Kim',
+      'Bennett', 'Lopez', 'Davis', 'Hernandez', 'Garcia', 'Miller'
+    ];
+
+    function buildWall() {
+      const wallWidth = 12.8;
+      const wallHeight = 6.8;
+      const wallDepth = 0.7;
+
+      const mainWall = new THREE.Mesh(
+        new THREE.BoxGeometry(wallWidth, wallHeight, wallDepth),
+        baseWallMat
+      );
+      mainWall.position.set(0, 3.55, -0.2);
+      mainWall.castShadow = true;
+      mainWall.receiveShadow = true;
+      wallGroup.add(mainWall);
+
+      const topCap = new THREE.Mesh(
+        new THREE.BoxGeometry(wallWidth + 0.4, 0.28, 0.95),
+        frameMat
+      );
+      topCap.position.set(0, 7.08, -0.08);
+      topCap.castShadow = true;
+      wallGroup.add(topCap);
+
+      const sideLeft = new THREE.Mesh(new THREE.BoxGeometry(0.28, wallHeight + 0.15, 0.95), frameMat);
+      const sideRight = sideLeft.clone();
+      sideLeft.position.set(-6.5, 3.55, -0.08);
+      sideRight.position.set(6.5, 3.55, -0.08);
+      wallGroup.add(sideLeft, sideRight);
+
+      const nicheWidth = 1.56;
+      const nicheHeight = 1.1;
+      const gapX = 0.22;
+      const gapY = 0.18;
+      const totalCols = sections.length * colsPerSection;
+      const gridWidth = totalCols * nicheWidth + (totalCols - 1) * gapX;
+      const startX = -gridWidth / 2 + nicheWidth / 2;
+      const startY = 5.65;
+
+      for (let r = 0; r < rows; r++) {
+        for (let s = 0; s < sections.length; s++) {
+          for (let c = 0; c < colsPerSection; c++) {
+            const globalCol = s * colsPerSection + c;
+            const x = startX + globalCol * (nicheWidth + gapX);
+            const y = startY - r * (nicheHeight + gapY);
+
+            let status = 'available';
+            const seed = (r * 17 + s * 11 + c * 7) % 10;
+            if (seed >= 4 && seed <= 7) status = 'occupied';
+            if (seed >= 8) status = 'reserved';
+
+            const section = sections[s];
+            const level = rows - r;
+            const nicheId = `${section}-${String(level).padStart(2, '0')}-${String(c + 1).padStart(2, '0')}`;
+            const family = status === 'available' ? 'Unassigned' : familyNames[(r + c + s * 2) % familyNames.length];
+            const year = status === 'occupied' ? 1994 + ((r * 8 + c * 3 + s * 5) % 30) : status === 'reserved' ? 'Pending' : '—';
+            const displayName = status === 'occupied' ? `${family} Memorial` : status === 'reserved' ? `${family} Reservation` : 'Available Niche';
+
+            const niche = new THREE.Mesh(
+              new THREE.BoxGeometry(nicheWidth, nicheHeight, 0.16),
+              materialByStatus[status]
+            );
+            niche.position.set(x, y, 0.24);
+            niche.castShadow = true;
+            niche.receiveShadow = true;
+            niche.userData = {
+              nicheId,
+              section,
+              level,
+              column: c + 1,
+              status,
+              family,
+              year,
+              displayName,
+              defaultMaterial: materialByStatus[status]
+            };
+            wallGroup.add(niche);
+            niches.push(niche);
+
+            const trim = new THREE.Mesh(
+              new THREE.BoxGeometry(nicheWidth + 0.08, nicheHeight + 0.08, 0.07),
+              frameMat
+            );
+            trim.position.set(x, y, 0.13);
+            trim.castShadow = true;
+            wallGroup.add(trim);
+          }
+        }
+      }
+    }
+
+    buildWall();
+
+    const raycaster = new THREE.Raycaster();
+    const mouse = new THREE.Vector2();
+    let hovered = null;
+    let selected = null;
+
+    const placeholderText = document.getElementById('placeholderText');
+    const detailContent = document.getElementById('detailContent');
+    const detailName = document.getElementById('detailName');
+    const detailId = document.getElementById('detailId');
+    const detailSection = document.getElementById('detailSection');
+    const detailLevel = document.getElementById('detailLevel');
+    const detailColumn = document.getElementById('detailColumn');
+    const detailFamily = document.getElementById('detailFamily');
+    const detailYear = document.getElementById('detailYear');
+    const detailStatus = document.getElementById('detailStatus');
+    const detailStatusText = document.getElementById('detailStatusText');
+    const searchInput = document.getElementById('searchInput');
+    const clearSearchBtn = document.getElementById('clearSearchBtn');
+    const filterButtons = [...document.querySelectorAll('.chip')];
+    const viewIsoBtn = document.getElementById('viewIsoBtn');
+    const viewFrontBtn = document.getElementById('viewFrontBtn');
+    const resetBtn = document.getElementById('resetBtn');
+
+    let activeFilter = 'all';
+    let searchTerm = '';
+
+    function setActiveView(button) {
+      [viewIsoBtn, viewFrontBtn].forEach(btn => btn.classList.remove('active'));
+      button.classList.add('active');
+    }
+
+    function animateCamera(targetPos, targetLookAt) {
+      const startPos = camera.position.clone();
+      const startTarget = controls.target.clone();
+      const endPos = targetPos.clone();
+      const endTarget = targetLookAt.clone();
+      const startTime = performance.now();
+      const duration = 700;
+
+      function tick(now) {
+        const t = Math.min((now - startTime) / duration, 1);
+        const eased = 1 - Math.pow(1 - t, 3);
+        camera.position.lerpVectors(startPos, endPos, eased);
+        controls.target.lerpVectors(startTarget, endTarget, eased);
+        if (t < 1) requestAnimationFrame(tick);
+      }
+
+      requestAnimationFrame(tick);
+    }
+
+    function updateDetails(mesh) {
+      if (!mesh) {
+        placeholderText.style.display = 'block';
+        detailContent.style.display = 'none';
+        return;
+      }
+      const d = mesh.userData;
+      placeholderText.style.display = 'none';
+      detailContent.style.display = 'block';
+      detailName.textContent = d.displayName;
+      detailId.textContent = d.nicheId;
+      detailSection.textContent = d.section;
+      detailLevel.textContent = String(d.level);
+      detailColumn.textContent = String(d.column);
+      detailFamily.textContent = d.family;
+      detailYear.textContent = String(d.year);
+      detailStatus.className = `status ${d.status}`;
+      detailStatusText.textContent = d.status.charAt(0).toUpperCase() + d.status.slice(1);
+    }
+
+    function applyVisualState() {
+      niches.forEach(mesh => {
+        mesh.visible = true;
+        mesh.material = mesh.userData.defaultMaterial;
+        const matchesFilter = activeFilter === 'all' || mesh.userData.status === activeFilter;
+        const searchable = `${mesh.userData.nicheId} ${mesh.userData.family} ${mesh.userData.section} ${mesh.userData.level} ${mesh.userData.status}`.toLowerCase();
+        const matchesSearch = !searchTerm || searchable.includes(searchTerm);
+        if (!matchesFilter || !matchesSearch) {
+          mesh.visible = false;
+        }
+      });
+
+      if (selected && selected.visible) selected.material = materialByStatus.selected;
+      if (hovered && hovered !== selected && hovered.visible) hovered.material = materialByStatus.highlighted;
+
+      if (searchTerm) {
+        niches.forEach(mesh => {
+          if (!mesh.visible) return;
+          if (mesh !== selected && mesh !== hovered) {
+            mesh.material = materialByStatus.highlighted;
+          }
+        });
+      }
+    }
+
+    function clearHover() {
+      if (hovered && hovered !== selected) hovered.material = hovered.userData.defaultMaterial;
+      hovered = null;
+    }
+
+    function setSelected(mesh) {
+      if (selected && selected !== hovered) selected.material = selected.userData.defaultMaterial;
+      selected = mesh;
+      if (selected) {
+        selected.material = materialByStatus.selected;
+        updateDetails(selected);
+        animateCamera(
+          new THREE.Vector3(selected.position.x * 0.55, selected.position.y, 8.2),
+          new THREE.Vector3(selected.position.x, selected.position.y, 0)
+        );
+      } else {
+        updateDetails(null);
+      }
+      applyVisualState();
+    }
+
+    function onPointerMove(event) {
+      const rect = renderer.domElement.getBoundingClientRect();
+      mouse.x = ((event.clientX - rect.left) / rect.width) * 2 - 1;
+      mouse.y = -((event.clientY - rect.top) / rect.height) * 2 + 1;
+
+      raycaster.setFromCamera(mouse, camera);
+      const intersects = raycaster.intersectObjects(niches.filter(n => n.visible));
+      const hit = intersects[0]?.object || null;
+
+      if (hit === hovered) return;
+      clearHover();
+      hovered = hit;
+      if (hovered && hovered !== selected) hovered.material = materialByStatus.highlighted;
+    }
+
+    function onClick() {
+      if (hovered) {
+        setSelected(hovered);
+      }
+    }
+
+    renderer.domElement.addEventListener('pointermove', onPointerMove);
+    renderer.domElement.addEventListener('click', onClick);
+
+    searchInput.addEventListener('input', (e) => {
+      searchTerm = e.target.value.trim().toLowerCase();
+      if (selected) {
+        const searchable = `${selected.userData.nicheId} ${selected.userData.family} ${selected.userData.section} ${selected.userData.level} ${selected.userData.status}`.toLowerCase();
+        if (searchTerm && !searchable.includes(searchTerm)) setSelected(null);
+      }
+      applyVisualState();
+    });
+
+    clearSearchBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      searchTerm = '';
+      applyVisualState();
+    });
+
+    filterButtons.forEach(btn => {
+      btn.addEventListener('click', () => {
+        filterButtons.forEach(b => b.classList.remove('active'));
+        btn.classList.add('active');
+        activeFilter = btn.dataset.filter;
+        if (selected && activeFilter !== 'all' && selected.userData.status !== activeFilter) {
+          setSelected(null);
+        }
+        applyVisualState();
+      });
+    });
+
+    viewIsoBtn.addEventListener('click', () => {
+      setActiveView(viewIsoBtn);
+      animateCamera(new THREE.Vector3(11, 7.5, 11), new THREE.Vector3(0, 2.5, 0));
+    });
+
+    viewFrontBtn.addEventListener('click', () => {
+      setActiveView(viewFrontBtn);
+      animateCamera(new THREE.Vector3(0, 4.2, 11.2), new THREE.Vector3(0, 3.7, 0));
+    });
+
+    resetBtn.addEventListener('click', () => {
+      searchInput.value = '';
+      searchTerm = '';
+      activeFilter = 'all';
+      filterButtons.forEach(b => b.classList.toggle('active', b.dataset.filter === 'all'));
+      setSelected(null);
+      clearHover();
+      setActiveView(viewIsoBtn);
+      animateCamera(new THREE.Vector3(11, 7.5, 11), new THREE.Vector3(0, 2.5, 0));
+      applyVisualState();
+    });
+
+    applyVisualState();
+
+    function animate() {
+      controls.update();
+      renderer.render(scene, camera);
+      requestAnimationFrame(animate);
+    }
+    animate();
+
+    window.addEventListener('resize', () => {
+      camera.aspect = window.innerWidth / window.innerHeight;
+      camera.updateProjectionMatrix();
+      renderer.setSize(window.innerWidth, window.innerHeight);
+    });
+  </script>
+</body>
+</html>
